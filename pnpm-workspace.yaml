@@ -1,5 +1,6 @@
 minimumReleaseAgeExclude:
-  - '@esportsplus/typescript@0.33.4 || 0.34.0 || 0.34.4 || 0.36.0'
+  # First-party packages are trusted, so a freshly published one installs at once
+  - '@esportsplus/*'
   - '@vitest/mocker@5.0.0'
   - '@vitest/spy@5.0.0'
   - vitest@5.0.0
