@@ -1,7 +1,8 @@
 export default <T>(items: T[], size: number) => {
     let n = items.length;
 
-    if (size <= 0 || n <= size) {
+    // Negated so NaN is rejected too, it would drop every item
+    if (!(size > 0) || n <= size) {
         return [items];
     }
 

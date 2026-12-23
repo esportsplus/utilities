@@ -15,9 +15,12 @@ type Init = Omit<RequestInit, 'body' | 'method'> & {
 );
 
 
-const request = async function<T>(url: string, init: Init = {}): Promise<T> {
+const request = async function<T>(url: string, options: Init = {}): Promise<T> {
+    // Copied, callers can reuse their options
+    let init = { ...options };
+
     init.cache ??= 'no-cache';
-    init.headers ??= {};
+    init.headers = isObject(init.headers) ? { ...init.headers } : init.headers ?? {};
     init.method ??= 'GET';
     init.redirect ??= 'follow';
 

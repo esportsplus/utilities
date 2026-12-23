@@ -45,18 +45,20 @@ Debounce a function by a delay in milliseconds.
 let fn = debounce(() => save(), 300);
 ```
 
-### decrypt / encrypt
+### encryption
 
-AES-GCM encryption with PBKDF2 key derivation.
+AES-GCM encryption with PBKDF2 key derivation. Browsers only support it on https pages and localhost.
 
 ```typescript
-let encrypted = await encrypt({ secret: 'data' }, 'password');
-let decrypted = await decrypt<{ secret: string }>(encrypted, 'password');
+let cipher = await encryption('password');
+
+let encrypted = await cipher.encrypt({ secret: 'data' });
+let decrypted = await cipher.decrypt<{ secret: string }>(encrypted);
 ```
 
 ### hash
 
-SHA-256 hashing with optional HMAC. Objects are canonicalized (key-order independent).
+SHA-256 hashing with optional HMAC. Objects, maps and sets are canonicalized (order independent). Functions are ignored.
 
 ```typescript
 let h = await hash('value');
@@ -65,12 +67,22 @@ let hmac = await hash('value', 'secret');
 hash.verify(a, b)            // timing-safe string comparison
 ```
 
+### json
+
+`JSON.parse`, and `JSON.stringify` with bigints written as strings.
+
+```typescript
+parse('{"a":1}')             // { a: 1 }
+stringify({ a: 1n })         // '{"a":"1"}'
+```
+
 ### number
 
 Number formatting utilities.
 
 ```typescript
 number.abbreviate(1500)      // '1.5K'
+number.abbreviate(2e9)       // '2B'
 number.ordinal(1)            // 'st'
 number.ordinal(11)           // 'th'
 ```
@@ -97,7 +109,7 @@ await promise(fetch('/api'), AbortSignal.timeout(5000));
 // Memory-leak-safe race (losing promises are settled)
 await promise.race([fetchA(), fetchB()]);
 
-// Retry with backoff
+// Retry with a fixed delay, null if every attempt fails
 await promise.retry(() => fetch('/api'), { delay: 1000, retries: 3 });
 ```
 
@@ -197,7 +209,8 @@ defineProperty // Object.defineProperty
 ## Scripts
 
 ```bash
-pnpm build     # tsc && tsc-alias
+pnpm bench     # vitest bench
+pnpm build     # tsc
 pnpm test      # vitest run
 ```
 

@@ -171,9 +171,7 @@ describe('encryption', () => {
             let cipher = await encryption(password),
                 encrypted = await cipher.encrypt('sensitive data'),
                 parts = encrypted.split('.'),
-                tampered = parts[2].length > 1
-                    ? String.fromCharCode(parts[2].charCodeAt(0) ^ 1) + parts[2].slice(1)
-                    : 'x';
+                tampered = (parts[2][0] === 'A' ? 'B' : 'A') + parts[2].slice(1);
 
             parts[2] = tampered;
 

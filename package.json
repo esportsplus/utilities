@@ -13,12 +13,14 @@
         "url": "https://github.com/esportsplus/utilities"
     },
     "scripts": {
+        "bench": "vitest bench --run --reporter=verbose",
         "build": "tsc",
         "-": "-",
         "prepare": "pnpm build",
         "prepublishOnly": "pnpm build",
         "test": "vitest run"
     },
+    "sideEffects": false,
     "type": "module",
     "types": "build/index.d.ts",
     "version": "0.28.8"

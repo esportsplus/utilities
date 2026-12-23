@@ -1,34 +1,28 @@
 // @see @solana/promises
-import { isObject } from '.';
+import { isObject, noop } from '.';
 import sleep from './sleep';
 
 
-type Deferred = Readonly<{
+type Deferred = {
     reject: (reason?: unknown) => void;
     resolve: (value: unknown) => void;
-}>;
+};
+
+type Tracked = {
+    pending?: Set<Deferred>;
+    promise?: Promise<unknown>;
+    settle?: (deferred: Deferred) => void;
+};
 
 
 // Keys are the values passed to race, values are a record of data containing a
 // set of deferreds and whether the value has settled.
 let wm = new WeakMap<object, { deferreds: Set<Deferred>; settled: boolean }>();
 
+// Native promises that outlived a race. Later races share the reaction which is already on
+// the promise, adding one per race would grow a long-lived promise forever.
+let tracked = new WeakMap<Promise<unknown>, Tracked>();
 
-// This promise only ever rejects if the signal is aborted. Otherwise it idles forever.
-// It's important that this come before the input promise; in the event of an abort, we
-// want to throw even if the input promise's result is ready
-function abortablePromise(abortSignal: AbortSignal): Promise<never> {
-    return new Promise<never>((_, reject) => {
-        if (abortSignal.aborted) {
-            reject(abortSignal.reason);
-        }
-        else {
-            abortSignal.addEventListener('abort', function () {
-                reject(this.reason);
-            }, { once: true });
-        }
-    });
-}
 
 function addRaceContender(contender: object) {
     let deferreds = new Set<Deferred>(),
@@ -57,6 +51,171 @@ function addRaceContender(contender: object) {
     return record;
 }
 
+// Promises with their own `then` are excluded, sharing a reaction would change how often it
+// is called.
+function isNativePromise(value: unknown): value is Promise<unknown> {
+    return value instanceof Promise && value.then === Promise.prototype.then;
+}
+
+function raceContenders(contenders: readonly unknown[], abortSignal?: AbortSignal): Promise<unknown> {
+    return new Promise((resolve, reject) => {
+        let deferred: Deferred = {
+                reject: (reason) => {
+                    release();
+                    reject(reason);
+                },
+                resolve: (value) => {
+                    release();
+                    resolve(value);
+                }
+            },
+            joined: Set<Deferred>[] = [],
+            onabort: VoidFunction | undefined,
+            records: Tracked[] = [];
+
+        // Executes when any value settles, preventing any of the unresolved values from
+        // retaining a reference to the resolved value.
+        function release() {
+            if (onabort) {
+                abortSignal!.removeEventListener('abort', onabort);
+                onabort = undefined;
+            }
+
+            // The first race of a promise can't be removed from its reaction, only emptied
+            deferred.reject = deferred.resolve = noop;
+
+            for (let i = 0, n = joined.length; i < n; i++) {
+                joined[i].delete(deferred);
+            }
+
+            for (let i = 0, n = records.length; i < n; i++) {
+                let record = records[i];
+
+                if (record.settle) {
+                    continue;
+                }
+
+                record.pending?.delete(deferred);
+
+                // A record pointing back at its own key is slow to garbage collect
+                if (record.promise) {
+                    if (!tracked.has(record.promise)) {
+                        tracked.set(record.promise, record);
+                    }
+
+                    record.promise = undefined;
+                }
+            }
+
+            joined.length = records.length = 0;
+        }
+
+        // It's important that the signal comes before the contenders; in the event of an
+        // abort, we want to throw even if the result of a contender is ready
+        if (abortSignal) {
+            onabort = () => {
+                Promise.reject(abortSignal.reason).then(deferred.resolve, deferred.reject);
+            };
+
+            if (abortSignal.aborted) {
+                onabort();
+            }
+            else {
+                abortSignal.addEventListener('abort', onabort, { once: true });
+            }
+        }
+
+        for (let i = 0, n = contenders.length; i < n; i++) {
+            let contender = contenders[i];
+
+            if (isNativePromise(contender)) {
+                track(contender, deferred, records);
+                continue;
+            }
+
+            // Only objects with a `then` can stay pending. It is safe to call
+            // `Promise.resolve(contender).then` on other values multiple times because
+            // the promise fulfills immediately.
+            if (!isObject(contender) || typeof contender.then !== 'function') {
+                Promise.resolve(contender).then(deferred.resolve, deferred.reject);
+                continue;
+            }
+
+            let record = wm.get(contender);
+
+            if (record === undefined) {
+                record = addRaceContender(contender);
+                wm.set(contender, record);
+            }
+            // If the value has settled, it is safe to call
+            // `Promise.resolve(contender).then` on it.
+            else if (record.settled) {
+                Promise.resolve(contender).then(deferred.resolve, deferred.reject);
+                continue;
+            }
+
+            record.deferreds.add(deferred);
+            joined.push(record.deferreds);
+        }
+    });
+}
+
+async function raceWithSignal(contenders: readonly unknown[], abortSignal: AbortSignal) {
+    return raceContenders([...contenders], abortSignal);
+}
+
+function settleTracked(record: Tracked, first: Deferred, settle: (deferred: Deferred) => void) {
+    record.settle = settle;
+    settle(first);
+
+    if (record.pending) {
+        for (let deferred of record.pending) {
+            settle(deferred);
+        }
+
+        record.pending = undefined;
+    }
+}
+
+function track(promise: Promise<unknown>, deferred: Deferred, records: Tracked[]) {
+    let record = tracked.get(promise);
+
+    if (record === undefined) {
+        let created: Tracked = { pending: undefined, promise, settle: undefined };
+
+        // `Promise.resolve` returns native promises as is and wraps subclasses, as `Promise.race` does
+        Promise.resolve(promise).then(
+            (value) => settleTracked(created, deferred, ({ resolve }) => resolve(value)),
+            (err) => settleTracked(created, deferred, ({ reject }) => reject(err))
+        );
+        records.push(created);
+    }
+    else if (record.settle) {
+        Promise.resolve(promise).then(deferred.resolve, deferred.reject);
+    }
+    else {
+        // The promise may already be settled with its reaction still queued. Joining a tick later
+        // keeps ties between settled contenders in contender order, as `Promise.race` does.
+        let turn: Promise<unknown> = Promise.resolve();
+
+        // Wrapping a subclass takes two more ticks
+        if (promise.constructor !== Promise) {
+            turn = turn.then(noop).then(noop);
+        }
+
+        void turn.then(() => {
+            if (record.settle) {
+                record.settle(deferred);
+            }
+            // Joining after another contender won would never be undone
+            else if (deferred.resolve !== noop) {
+                (record.pending ??= new Set()).add(deferred);
+            }
+        });
+        records.push(record);
+    }
+}
+
 
 /**
  * Returns a new promise that will reject if the abort signal fires before the original promise
@@ -77,7 +236,7 @@ const host = <T>(promise: Promise<T>, abortSignal?: AbortSignal): Promise<T> => 
         return promise;
     }
 
-    return host.race([ abortablePromise(abortSignal), promise ]);
+    return raceContenders([promise], abortSignal) as Promise<T>;
 };
 
 /**
@@ -87,59 +246,8 @@ const host = <T>(promise: Promise<T>, abortSignal?: AbortSignal): Promise<T> => 
  *
  * Read more here: https://github.com/nodejs/node/issues/17469
  */
-host.race = async <T extends readonly unknown[] | []>(contenders: T, abortSignal?: AbortSignal): Promise<Awaited<T[number]>> => {
-    if (abortSignal) {
-        return host.race([ abortablePromise(abortSignal), ...contenders ]);
-    }
-
-    let deferred: Deferred,
-       result = new Promise((resolve, reject) => {
-           deferred = { reject, resolve };
-
-           for (let i = 0, n = contenders.length; i < n; i++) {
-               let contender = contenders[i];
-
-               // If the contender is a primitive, attempting to use it as a key in the
-               // weakmap would throw an error. Luckily, it is safe to call
-               // `Promise.resolve(contender).then` on a primitive value multiple times
-               // because the promise fulfills immediately.
-               if (!isObject(contender)) {
-                   Promise.resolve(contender).then(resolve, reject);
-                   continue;
-               }
-
-               let record = wm.get(contender);
-
-               if (record === undefined) {
-                   record = addRaceContender(contender);
-                   record.deferreds.add(deferred);
-                   wm.set(contender, record);
-               }
-               // If the value has settled, it is safe to call
-               // `Promise.resolve(contender).then` on it.
-               else if (record.settled) {
-                   Promise.resolve(contender).then(resolve, reject);
-               }
-               else {
-                   record.deferreds.add(deferred);
-               }
-           }
-       })
-       // The finally callback executes when any value settles, preventing any of
-       // the unresolved values from retaining a reference to the resolved value.
-       .finally(() => {
-           for (let i = 0, n = contenders.length; i < n; i++) {
-               let contender = contenders[i];
-
-               if (!isObject(contender)) {
-                   continue;
-               }
-
-               wm.get(contender)!.deferreds.delete(deferred);
-           }
-       });
-
-   return await result as Promise<Awaited<T[number]>>;
+host.race = <T extends readonly unknown[] | []>(contenders: T, abortSignal?: AbortSignal): Promise<Awaited<T[number]>> => {
+    return (abortSignal ? raceWithSignal(contenders, abortSignal) : raceContenders(contenders)) as Promise<Awaited<T[number]>>;
 };
 
 host.retry = async <T>(fn: () => Promise<T>, config: { delay: number, retries: number } | number): Promise<T | null> => {
@@ -160,7 +268,10 @@ host.retry = async <T>(fn: () => Promise<T>, config: { delay: number, retries: n
         }
         catch {
             attempts--;
-            await sleep(delay);
+
+            if (attempts) {
+                await sleep(delay);
+            }
         }
     }
 

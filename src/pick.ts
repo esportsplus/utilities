@@ -1,4 +1,4 @@
-import { isArray } from '.';
+import { defineProperty, isArray } from '.';
 
 
 type Response<T, K extends keyof T> =
@@ -30,8 +30,19 @@ export default function pick<T extends Record<PropertyKey, unknown>, K extends k
     for (let i = 0, n = keys.length; i < n; i++) {
         let key = keys[i];
 
-        if (key in data) {
-            row[key] = data[key as keyof typeof data];
+        // Members every object inherits are not data, others can be getters of a class
+        if (!Object.hasOwn(data, key) && (!(key in data) || key in Object.prototype)) {
+            continue;
+        }
+
+        let value = data[key as keyof typeof data];
+
+        // Assigning would replace the prototype of the row
+        if (key === '__proto__') {
+            defineProperty(row, key, { configurable: true, enumerable: true, value, writable: true });
+        }
+        else {
+            row[key] = value;
         }
     }
 
