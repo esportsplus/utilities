@@ -24,6 +24,7 @@ let wm = new WeakMap<object, { deferreds: Set<Deferred>; settled: boolean }>();
 let tracked = new WeakMap<Promise<unknown>, Tracked>();
 
 
+// oxlint-disable-next-line standards/no-object-parameters -- any object with a `then` can race
 function addRaceContender(contender: object) {
     let deferreds = new Set<Deferred>(),
         record = { deferreds, settled: false };

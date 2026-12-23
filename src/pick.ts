@@ -2,6 +2,7 @@ import { defineProperty, isArray } from '.';
 
 
 type Response<T, K extends keyof T> =
+    // oxlint-disable-next-line typescript/no-explicit-any -- lets `K` index the rows of an array
     T extends any[] | ReadonlyArray<unknown>
         ? Pick<T[number], K>[]
         : Pick<T, K>;
@@ -22,7 +23,7 @@ export default function pick<T extends Record<PropertyKey, unknown>, K extends k
             }
         }
 
-        return rows as any as Response<T, K>;
+        return rows as unknown as Response<T, K>;
     }
 
     let row: Record<PropertyKey, unknown> = {};

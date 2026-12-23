@@ -1,7 +1,7 @@
 {
     "author": "ICJR",
     "devDependencies": {
-        "@esportsplus/typescript": "^0.41.0",
+        "@esportsplus/typescript": "^0.43.1",
         "@types/node": "^26.4.1",
         "vitest": "^5.0.0"
     },
@@ -14,7 +14,7 @@
     },
     "scripts": {
         "bench": "vitest bench --run --reporter=verbose",
-        "build": "tsc",
+        "build": "esportsplus-tsc",
         "-": "-",
         "prepare": "pnpm build",
         "prepublishOnly": "pnpm build",

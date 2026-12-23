@@ -12,7 +12,7 @@ type DeepReadonly<T> = T extends (...args: unknown[]) => unknown
             ? { readonly [K in keyof T]: DeepReadonly<T[K]> }
             : T;
 
-type Function = (...args: unknown[]) => (Promise<unknown> | unknown);
+type Function = (...args: unknown[]) => unknown;
 
 type NeverAsync<T> =
     T extends Promise<unknown>

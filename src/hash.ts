@@ -48,7 +48,7 @@ function canonicalize(value: unknown): string {
         return '[' + items + ']';
     }
 
-    let prototype = Object.getPrototypeOf(value);
+    let prototype: unknown = Object.getPrototypeOf(value);
 
     if (prototype !== Object.prototype && prototype !== null) {
         let builtin = canonicalizeBuiltin(value);
@@ -71,6 +71,7 @@ function canonicalize(value: unknown): string {
 }
 
 // These have no enumerable keys, without a tag every one of them would hash as '{}'
+// oxlint-disable-next-line standards/no-object-parameters -- narrows any object to the built-in it is
 function canonicalizeBuiltin(value: object): string {
     if (isDate(value)) {
         return `Date(${value.getTime()})`;
@@ -91,6 +92,7 @@ function canonicalizeBuiltin(value: object): string {
 
     if (value instanceof Error) {
         // Own keys can hold details like `code`
+        // oxlint-disable-next-line typescript/no-misused-spread -- only the own keys are wanted
         return `Error(${canonicalize([value.name, value.message, { ...value }])})`;
     }
 

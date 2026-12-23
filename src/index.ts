@@ -1,3 +1,4 @@
+// oxlint-disable-next-line typescript/unbound-method -- always called with a receiver through `call`
 let objToString: typeof Object.prototype.toString = Object.prototype.toString,
     type = (value: unknown): string => objToString.call(value)
 
@@ -6,6 +7,7 @@ const { defineProperty } = Object;
 
 const { isArray } = Array;
 
+// oxlint-disable-next-line typescript/no-explicit-any -- part of the public type, `unknown` would reject callers
 const isAsyncFunction = (value: unknown): value is ((...args: any[]) => Promise<any>) => {
     return type(value) === '[object AsyncFunction]';
 };
@@ -14,14 +16,17 @@ const isDate = (val: unknown): val is Date => {
     return type(val) === '[object Date]';
 };
 
+// oxlint-disable-next-line typescript/no-unsafe-function-type -- part of the public type, `unknown` would reject callers
 const isFunction = (value: unknown): value is Function => {
     return typeof value === 'function';
 };
 
+// oxlint-disable-next-line typescript/no-explicit-any -- accepts any constructor
 const isInstanceOf = <T>(instance: unknown, match: new (...args: any) => T): instance is T => {
     return typeof instance === 'object' && instance !== null && instance.constructor === match;
 };
 
+// oxlint-disable-next-line typescript/no-explicit-any -- part of the public type, `unknown` would reject callers
 const isMap = (val: unknown): val is Map<any, any> => {
     return type(val) === '[object Map]';
 };
@@ -34,10 +39,12 @@ const isObject = (value: unknown): value is Record<PropertyKey, unknown> => {
     return typeof value === 'object' && value !== null && value.constructor === Object;
 };
 
+// oxlint-disable-next-line typescript/no-explicit-any -- part of the public type, `unknown` would reject callers
 const isPromise = <T = any>(val: unknown): val is Promise<T> => {
     return val instanceof Promise;
 };
 
+// oxlint-disable-next-line typescript/no-explicit-any -- part of the public type, `unknown` would reject callers
 const isSet = (val: unknown): val is Set<any> => {
     return type(val) === '[object Set]';
 };

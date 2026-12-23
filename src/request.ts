@@ -6,6 +6,7 @@ type Init = Omit<RequestInit, 'body' | 'method'> & {
     search?: Record<string, string>,
 } & (
     {
+        // oxlint-disable-next-line typescript/no-explicit-any -- part of the public type, `unknown` would reject callers
         body?: RequestInit['body'] | Record<string, any> | string | null,
         method: 'DELETE' | 'POST' | 'PUT' | 'PATCH',
     } | {
@@ -42,10 +43,10 @@ const request = async function<T>(url: string, options: Init = {}): Promise<T> {
 
     return await fetch(url, init as RequestInit).then(r => {
         if (isObject(init.headers) && init.headers['Content-Type'] === 'application/json') {
-            return r.json();
+            return r.json() as Promise<T>;
         }
 
-        return r.text();
+        return r.text() as Promise<T>;
     });
 };
 

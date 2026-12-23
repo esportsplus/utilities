@@ -1,3 +1,11 @@
 {
     "extends": "@esportsplus/typescript/tsconfig.package.json",
+    "tsc-guard": {
+        "deadcode": {
+            "ignore": [
+                "src/number.ts#abbreviate",
+                "src/number.ts#ordinal"
+            ]
+        }
+    }
 }

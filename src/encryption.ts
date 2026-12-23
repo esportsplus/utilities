@@ -85,7 +85,7 @@ class Cipher {
                     fromBase64(ciphertextB64)
                 );
 
-            return JSON.parse(decoder.decode(decrypted));
+            return JSON.parse(decoder.decode(decrypted)) as T;
         }
         catch {
             throw new Error('@esportsplus/crypto: decryption failed - invalid password or corrupted data');
